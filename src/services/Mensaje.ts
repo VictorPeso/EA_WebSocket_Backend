@@ -1,9 +1,11 @@
 import { Server as SocketIOServer, Socket } from 'socket.io';
 import Logging from '../library/Logging';
 import MensajeModel, { IMensajeModel } from '../models/Mensaje';
+import Usuario from './Usuario';
 
 export class MensajeService {
     private io: SocketIOServer;
+    private usuariosConectados: { usuario: string; organizacion: string }[] = [];
 
     constructor(io: SocketIOServer) {
         this.io = io;
@@ -23,6 +25,17 @@ export class MensajeService {
                 Logging.info(`Socket ${socket.id} se unió a organización ${organizacionId}`);
             });
             */
+            socket.on('usuario-conectado', (data: { usuario: string; organizacion: string }) => {
+                Logging.info(`${data.usuario} se ha unido al chat...`);
+
+                const yaExiste = this.usuariosConectados.some((u) => u.usuario === data.usuario);
+
+                if (!yaExiste) {
+                    this.usuariosConectados.push(data);
+                }
+
+                this.io.emit('nueva-lista-usuarios-conectados', data);
+            });
 
             socket.on('typing', (data: { usuario: string }) => {
                 Logging.info(`${data.usuario} está escribiendo...`);
@@ -35,16 +48,12 @@ export class MensajeService {
             });
 
             // Escuchar mensajes incoming
-            socket.on('message', async (data: { usuario: string, organizacion: string, contenido: string }) => {
+            socket.on('message', async (data: { usuario: string; organizacion: string; contenido: string }) => {
                 try {
                     Logging.info(`Mensaje recibido de ${data.usuario}`);
-                    
+
                     // Guardar el mensaje en la BD
-                    const nuevoMensaje = await this.guardarMensaje(
-                        data.contenido,
-                        data.usuario,
-                        data.organizacion
-                    );
+                    const nuevoMensaje = await this.guardarMensaje(data.contenido, data.usuario, data.organizacion);
 
                     // Emitir el mensaje a TODOS los clientes conectados (Chat Global)
                     this.io.emit('message', nuevoMensaje);
@@ -74,11 +83,7 @@ export class MensajeService {
     /**
      * Guarda un nuevo mensaje en la base de datos
      */
-    public async guardarMensaje(
-        contenido: string,
-        usuarioId: string,
-        organizacionId: string
-    ): Promise<IMensajeModel> {
+    public async guardarMensaje(contenido: string, usuarioId: string, organizacionId: string): Promise<IMensajeModel> {
         const mensaje = new MensajeModel({
             contenido,
             usuario: usuarioId,
@@ -90,22 +95,17 @@ export class MensajeService {
         return await savedMensaje.populate('usuario', 'name email');
     }
 
-
     /**
      * Obtiene todos los mensajes de una organización
      */
     public async obtenerMensajesPorOrganizacion(organizacionId: string): Promise<IMensajeModel[]> {
-        return await MensajeModel.find({ organizacion: organizacionId })
-            .populate('usuario', 'name email')
-            .sort({ createdAt: -1 });
+        return await MensajeModel.find({ organizacion: organizacionId }).populate('usuario', 'name email').sort({ createdAt: -1 });
     }
 
     /**
      * Obtiene los mensajes no leídos de un usuario
      */
     public async obtenerMensajesNoLeidos(usuarioId: string): Promise<IMensajeModel[]> {
-        return await MensajeModel.find({ usuario: usuarioId, leido: false })
-            .populate('usuario', 'name email')
-            .populate('organizacion', 'name');
+        return await MensajeModel.find({ usuario: usuarioId, leido: false }).populate('usuario', 'name email').populate('organizacion', 'name');
     }
 }
