@@ -25,7 +25,7 @@ export class MensajeService {
                 Logging.info(`Socket ${socket.id} se unió a organización ${organizacionId}`);
             });
             */
-            socket.on('usuario-conectado', (data: { usuario: string; organizacion: string }) => {
+            socket.on('nuevo-usuario-conectado', (data: { usuario: string; organizacion: string }) => {
                 Logging.info(`${data.usuario} se ha unido al chat...`);
 
                 const yaExiste = this.usuariosConectados.some((u) => u.usuario === data.usuario);
